@@ -1,4 +1,4 @@
-const CACHE = 'notify-shell-v4';
+const CACHE = 'notify-shell-v5';
 const SHELL = ['/', '/index.html', '/app.mjs', '/workspace.mjs', '/styles.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
@@ -19,11 +19,22 @@ self.addEventListener('fetch', event => {
     return response;
   }).catch(() => caches.match(event.request)));
 });
+// Only these fixed bodies are ever shown; push-provided request content, URLs and actions are ignored.
+const GENERIC_BODY = 'Notify needs you. Open the app to review on your local network.';
+const BODIES = new Set([
+  GENERIC_BODY,
+  'Digital Vinav needs a decision. Open the app to review on your local network.',
+  'Digital Vinav: something urgent. Open the app to review on your local network.',
+  'Digital Vinav: your digest is ready. Open the app to review on your local network.'
+]);
 self.addEventListener('push', event => {
-  // Never display push-provided request content, URLs, or actions.
-  event.waitUntil(self.registration.showNotification('Notify', {
-    body: 'Notify needs you. Open the app to review on your local network.',
-    icon: '/icon-192.png', badge: '/icon-192.png', tag: 'notify-attention',
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const body = BODIES.has(data.body) ? data.body : GENERIC_BODY;
+  const title = body.startsWith('Digital Vinav') ? 'Digital Vinav' : 'Notify';
+  const tag = /^notify-[a-z]+$/.test(data.tag || '') ? data.tag : 'notify-attention';
+  event.waitUntil(self.registration.showNotification(title, {
+    body, icon: '/icon-192.png', badge: '/icon-192.png', tag, renotify: tag === 'notify-urgent',
     data: { url: '/' }
   }));
 });
