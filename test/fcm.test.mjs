@@ -24,6 +24,23 @@ test('FCM sends only bounded generic data to the pinned project endpoint without
   assert.equal(calls.length, 1);
 });
 
+test('FCM forwards only the fixed category and persona words beside the event id', async () => {
+  const calls = [];
+  const sender = createFcmSender({ projectId: 'notify-fixture', credentials: {},
+    authorize: async () => 'synthetic-access-token',
+    request: async (url, options, body) => { calls.push(JSON.parse(body)); } });
+  const send = await sender.prepare();
+  const base = { type: 'attention', version: '1', eventID: '12345678-1234-1234-1234-123456789012', issuedAt: '1800000000000' };
+  await send('synthetic-routing-token', { ...base, category: 'urgent', persona: 'digital-vinav' });
+  assert.deepEqual(calls[0].message.data, { ...base, category: 'urgent', persona: 'digital-vinav' });
+  await send('synthetic-routing-token', { ...base, category: 'digest' });
+  assert.deepEqual(calls[1].message.data, { ...base, category: 'digest' });
+  await assert.rejects(send('synthetic-routing-token', { ...base, category: 'panic' }));
+  await assert.rejects(send('synthetic-routing-token', { ...base, persona: 'Digital Vinav' }));
+  await assert.rejects(send('synthetic-routing-token', { ...base, title: 'Digital Vinav' }));
+  assert.equal(calls.length, 2);
+});
+
 test('provider failures expose no tokens, credentials, or response content and are not replayed', async () => {
   let calls = 0;
   const sender = createFcmSender({ projectId: 'notify-fixture', credentials: {},

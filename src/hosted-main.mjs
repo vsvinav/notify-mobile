@@ -36,7 +36,7 @@ const FIELDS = new Map([
   ['/v1/remote/mac/invite', [[]]],
   ['/v1/remote/mac/decision', [['id', 'allow']]],
   ['/v1/remote/mac/revoke', [['deviceID']]],
-  ['/v1/remote/mac/attention', [['eventID', 'issuedAt']]],
+  ['/v1/remote/mac/attention', [['eventID', 'issuedAt'], ['category', 'persona']]],
   ['/v1/remote/push/begin', [['macID', 'deviceID', 'token'], ['registrationGeneration']]],
   ['/v1/remote/push/finish', [['id', 'signature']]],
   ['/v1/remote/remember/begin', [['macID', 'deviceID', 'optIn']]],

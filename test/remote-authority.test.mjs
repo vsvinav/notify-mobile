@@ -635,6 +635,26 @@ test('generic attention is durable, deduplicated, bounded and cannot outlive rev
     { macID: host.macID, deviceID: phone.deviceID, token: null }), status(403));
 });
 
+test('attention dispatch forwards category and persona words but stores only event ids', async t => {
+  const f = fixture(t), host = f.mac(), phone = await f.pair(host);
+  f.authority.decidePair(host.credential, { id: phone.id, allow: true });
+  const flow = await f.authority.beginPush(phone.session.req, { macID: host.macID, deviceID: phone.deviceID, token: 'synthetic-token-123' });
+  f.authority.finishPush(phone.session.req, { id: flow.id, signature: phone.key.sign(flow.challenge) });
+  const event = { eventID: randomUUID(), issuedAt: 1800000000000, category: 'approval', persona: 'digital-vinav' };
+  assert.deepEqual(f.authority.reserveAttention(host.credential, event), { accepted: true });
+  const sent = [];
+  await Promise.all(f.authority.dispatchAttention(host.credential, event, (token, data) => { sent.push(data); }));
+  assert.deepEqual(sent, [{ type: 'attention', version: '1', eventID: event.eventID,
+    issuedAt: String(event.issuedAt), category: 'approval', persona: 'digital-vinav' }]);
+  const stored = f.authority.snapshot().macs.find(m => m.attention).attention.events.at(-1);
+  assert.deepEqual(Object.keys(stored).sort(), ['eventID', 'issuedAt']);
+  f.advance(30001);
+  assert.throws(() => f.authority.reserveAttention(host.credential,
+    { eventID: randomUUID(), issuedAt: 1800000000000, category: 'panic' }), /Invalid attention event/);
+  assert.throws(() => f.authority.reserveAttention(host.credential,
+    { eventID: randomUUID(), issuedAt: 1800000000000, title: 'x' }), status(400));
+});
+
 test('durable approval retains exact owner and public keys, but no grants or account proofs, after restart', async t => {
   let saved = null;
   const store = { read: async () => structuredClone(saved),

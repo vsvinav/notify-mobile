@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { pickSignal, validSignal } from './attention-signal.mjs';
 
 const ENROLL_TTL = 180000, GRANT_TTL = 30000, REMEMBER_TTL = 30 * 86400000;
 const PREFIX = Buffer.from('Notify remote authorization v1\0');
@@ -901,9 +902,10 @@ export function createRemoteAuthority({ origin, accounts, now = () => performanc
     () => valid(record) && record.device.pushGeneration === generation);
   }
   function attentionEvent(input) {
-    shape(input, ['eventID', 'issuedAt']);
-    if (!uuid(input.eventID) || !Number.isSafeInteger(input.issuedAt) ||
-      input.issuedAt > wall + 5000 || wall - input.issuedAt >= 120000)
+    shape(input, ['eventID', 'issuedAt'], ['category', 'persona']);
+    const { eventID, issuedAt, ...signal } = input;
+    if (!uuid(eventID) || !Number.isSafeInteger(issuedAt) ||
+      issuedAt > wall + 5000 || wall - issuedAt >= 120000 || !validSignal(signal))
       fail(400, 'Invalid attention event.');
   }
   function reserveAttention(credential, input) {
@@ -916,7 +918,8 @@ export function createRemoteAuthority({ origin, accounts, now = () => performanc
     const devices = [...mac.devices.values()].filter(d => d.pushToken);
     if (!devices.length) return { accepted: false };
     mac.attention = { lastAt: wall, events: [
-      ...(previous?.events ?? []).filter(e => wall - e.issuedAt < 120000), { ...input }
+      ...(previous?.events ?? []).filter(e => wall - e.issuedAt < 120000),
+      { eventID: input.eventID, issuedAt: input.issuedAt }
     ].slice(-8) };
     pendingAttention.set(input.eventID, { mac, event: { ...input },
       devices: devices.map(device => ({ device, token: device.pushToken })) });
@@ -928,7 +931,8 @@ export function createRemoteAuthority({ origin, accounts, now = () => performanc
     const mac = host(credential), pending = pendingAttention.get(input.eventID);
     if (!pending || pending.mac !== mac || pending.event.issuedAt !== input.issuedAt) return [];
     pendingAttention.delete(input.eventID);
-    const data = { type: 'attention', version: '1', eventID: input.eventID, issuedAt: String(input.issuedAt) };
+    const data = { type: 'attention', version: '1', eventID: input.eventID, issuedAt: String(input.issuedAt),
+      ...pickSignal(pending.event) };
     return pending.devices.filter(({ device, token }) =>
       mac.devices.get(device.deviceID) === device && device.pushToken === token)
       .map(({ token }) => send(token, data));

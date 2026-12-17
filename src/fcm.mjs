@@ -1,5 +1,6 @@
 import https from 'node:https';
 import { JWT } from 'google-auth-library';
+import { validSignal } from './attention-signal.mjs';
 
 const unavailable = () => new Error('Notification delivery unavailable.');
 function request(url, options, body) {
@@ -32,11 +33,11 @@ export function createFcmSender({ projectId, credentials, authorize, request: se
     // Resolve Google auth first; the authority rechecks its fence and device immediately
     // before invoking this sender. Never retry a delivery after that authorization point.
     return async (routingToken, data) => {
+      const { eventID, issuedAt, type, version, ...signal } = data ?? {};
       if (typeof routingToken !== 'string' || !/^[A-Za-z0-9_:.-]{16,2048}$/.test(routingToken) ||
-        !data || Object.keys(data).sort().join(',') !== 'eventID,issuedAt,type,version' ||
-        data.type !== 'attention' || data.version !== '1' ||
-        !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(data.eventID) ||
-        !/^\d{13}$/.test(data.issuedAt)) throw unavailable();
+        !data || type !== 'attention' || version !== '1' || !validSignal(signal) ||
+        !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(eventID ?? '') ||
+        !/^\d{13}$/.test(issuedAt ?? '')) throw unavailable();
       const body = JSON.stringify({ message: { token: routingToken, data,
         android: { priority: 'high', ttl: '120s', collapse_key: 'notify-attention-v1' } } });
       try {

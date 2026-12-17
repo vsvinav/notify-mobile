@@ -143,6 +143,8 @@ test('hosted push endpoints bind exact signed device and dispatch generic attent
   assert.equal((await app.request('/v1/remote/mac/attention', { body: event, headers: account })).status, 403);
   await call('mac/attention', event, native);
   await call('mac/attention', event, native);
+  await call('mac/attention', { ...event, eventID: randomUUID(), category: 'urgent', persona: 'digital-vinav' }, native);
+  assert.equal((await app.request('/v1/remote/mac/attention', { body: { ...event, category: 'panic' }, headers: native })).status, 400);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].token, input.token);
   assert.equal(sent[0].data.type, 'attention');
