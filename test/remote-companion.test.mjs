@@ -109,6 +109,71 @@ test('generic attention reaches an enrolled background phone without a live rela
   } finally { await helper.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
+test('generic attention carries the strongest category and persona words to the relay', async t => {
+  const root = join(process.cwd(), '.test-data');
+  await mkdir(root, { recursive: true });
+  const directory = await mkdtemp(join(root, 'attention-signal-'));
+  const origin = 'https://notify.example', macID = randomUUID(), macKey = key();
+  const device = { id: randomUUID(), name: 'Phone', publicKey: key() };
+  await writeFile(join(directory, 'identity.json'), JSON.stringify({
+    version: 1, origin, macID, publicKey: macKey, owner: { issuer: origin, subject: 'owner' },
+    devices: [device], credential: 'c'.repeat(43), setupID: 'setup'
+  }), { mode: 0o600 });
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const sent = [];
+  const helper = await createRemoteCompanion({
+    directory, origin, emit: () => {},
+    cryptoProcess: () => ({
+      async call(op) {
+        assert.equal(op, 'identity');
+        return [...Buffer.from(macKey, 'base64url')];
+      },
+      async close() {}
+    }),
+    fetchRequest: async (url, options) => {
+      if (url.endsWith('/mac/attention')) {
+        sent.push(JSON.parse(options.body));
+        return Response.json({ accepted: true });
+      }
+      if (url.endsWith('/mac/status')) return Response.json({
+        macID, pending: null, devices: [{ deviceID: device.id, name: device.name, publicKey: device.publicKey }]
+      });
+      return Response.json({ error: 'No foreground phone' }, { status: 503 });
+    }
+  });
+  try {
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'digest', persona: 'digital-vinav' });
+    await until(() => sent.length === 1);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(sent[0]).sort(), ['category', 'eventID', 'issuedAt', 'persona']);
+    assert.equal(sent[0].category, 'digest');
+    assert.equal(sent[0].persona, 'digital-vinav');
+
+    time = 5000;
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'digest', persona: 'digital-vinav' });
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'approval' });
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'urgent', persona: 'digital-vinav' });
+    assert.equal(sent.length, 1, 'Burst requests are coalesced');
+    time = 32000;
+    await helper.command({ type: 'attention', waiting: true, changed: false });
+    await until(() => sent.length === 2);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(sent[1]).sort(), ['category', 'eventID', 'issuedAt']);
+    assert.equal(sent[1].category, 'approval', 'The strongest category wins and keeps only its own persona');
+
+    time = 64000;
+    await helper.command({ type: 'attention', waiting: true, changed: true });
+    await until(() => sent.length === 3);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(sent[2]).sort(), ['eventID', 'issuedAt'], 'A sent signal does not leak into later alerts');
+
+    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: true, category: 'panic' }));
+    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: true, persona: 'Digital Vinav' }));
+    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: false, category: 'urgent' }));
+  } finally { await helper.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
 test('native startup prepares one QR without blocking heartbeats behind the invitation', async () => {
   const source = await readFile(new URL('../src/remote-main.mjs', import.meta.url), 'utf8');
   const dependency = "import { createRemoteCompanion } from './remote-companion.mjs';";

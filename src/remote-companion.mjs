@@ -12,6 +12,7 @@ import { NativeCrypto } from './remote-crypto.mjs';
 import { RemoteActions } from './remote-actions.mjs';
 import { isOffID, isPolicyOffRPC } from './workspace.mjs';
 import { object } from './validation.mjs';
+import { validSignal, pickSignal, strongerSignal } from './attention-signal.mjs';
 import { leaseStart, localLease } from '../public/remote-lease.mjs';
 
 const execute = promisify(execFile);
@@ -81,7 +82,7 @@ export async function createRemoteCompanion({ directory, origin, emit,
   const channelWork = new Set(), lifetime = new AbortController();
   let attentionWork, lastAttention = -Infinity;
   let genericAttention = false, attentionWaiting = false, attentionPending = false;
-  let attentionUntil = 0, attentionWallUntil = 0, attentionError;
+  let attentionUntil = 0, attentionWallUntil = 0, attentionError, attentionSignal = {};
   const openCrypto = () => cryptoProcess(executable, ['load-identity', state.macID, JSON.stringify([...Buffer.from(state.publicKey, 'base64url')])]);
   const raw = await readPrivate(file);
   if (raw === null) {
@@ -124,21 +125,23 @@ export async function createRemoteCompanion({ directory, origin, emit,
     finally { policyRevision++; if (policyWork === work) policyWork = undefined; }
   }
   const actions = new RemoteActions({
-    attention() { if (!genericAttention) publishAttention(true, true); },
+    attention(signal) { if (!genericAttention) publishAttention(true, true, signal); },
     emit, devices: () => [...channels.values()].filter(c => c.handle && !c.signal.aborted)
       .map(c => ({ id: c.device.id, name: c.device.name, expires: c.expiresAt }))
   });
-  function publishAttention(waiting, changed) {
+  function publishAttention(waiting, changed, signal = {}) {
     attentionWaiting = waiting;
-    if (!waiting) { attentionPending = false; attentionError = undefined; return; }
+    if (!waiting) { attentionPending = false; attentionError = undefined; attentionSignal = {}; return; }
     const now = performance.now();
     if (changed) {
       attentionPending = true;
+      attentionSignal = strongerSignal(attentionSignal, signal);
       attentionUntil = now + 120000;
       attentionWallUntil = Date.now() + 120000;
     }
     if (attentionPending && (now >= attentionUntil || Date.now() >= attentionWallUntil)) {
       attentionPending = false;
+      attentionSignal = {};
       if (attentionError) {
         attentionError = 'Phone alert delivery was not confirmed. Check notification registration on the phone.';
         status();
@@ -149,13 +152,16 @@ export async function createRemoteCompanion({ directory, origin, emit,
     attentionPending = false;
     lastAttention = now;
     const credential = state.credential;
+    const sending = attentionSignal;
+    attentionSignal = {};
     const unavailable = () => {
       if (closed || credential !== state.credential || !attentionWaiting) return;
       attentionPending = true;
+      attentionSignal = strongerSignal(attentionSignal, sending);
       attentionError = 'Phone alert delivery was not confirmed. Retrying briefly while a request is waiting.';
       status();
     };
-    attentionWork = api('mac/attention', { eventID: randomUUID(), issuedAt: Date.now() }, credential)
+    attentionWork = api('mac/attention', { eventID: randomUUID(), issuedAt: Date.now(), ...sending }, credential)
       .then(result => {
         if (closed || credential !== state.credential) return;
         if (result.accepted !== true) { unavailable(); return; }
@@ -738,11 +744,12 @@ export async function createRemoteCompanion({ directory, origin, emit,
       status(); void tick(); return;
     }
     if (input.type === 'attention') {
-      if (Object.keys(input).length !== 3 || typeof input.waiting !== 'boolean' ||
-        typeof input.changed !== 'boolean' || (input.changed && !input.waiting))
+      const { type, waiting, changed, ...rest } = input;
+      if (typeof waiting !== 'boolean' || typeof changed !== 'boolean' || (changed && !waiting) ||
+        !validSignal(rest) || (!changed && Object.keys(rest).length))
         fail(400, 'Invalid generic attention signal.');
       genericAttention = true;
-      publishAttention(input.waiting, input.changed);
+      publishAttention(waiting, changed, pickSignal(rest));
       return;
     }
     if (input.type === 'invite') {
