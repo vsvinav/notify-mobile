@@ -145,6 +145,11 @@ Keep the app open until your reply is acknowledged. Completed requests disappear
 
 Requests can carry a category: `approval` (the default), `urgent`, `digest` or `info`. Approvals and urgent items stay in **Inbox**; digests and notes open under **Briefings**, so reading does not compete with deciding. Each tab shows its own waiting count and a request shows its category below the title. Push alerts use one fixed line per category and never include request details. Web Push has no notification channels, so the phone cannot route categories to different sounds or priorities; urgent alerts use their own notification tag and re-alert when a newer one arrives, while other categories replace an unread alert of the same kind.
 
+#### Digital Vinav
+
+Categories come from a Digital Vinav session, which the Mac bridge starts with `NOTIFY_PERSONA=digital-vinav`. The session prefixes an `ask_user` message with `[dv:approval]`, `[dv:urgent]`, `[dv:digest]` or `[dv:info]`; an untagged message is an approval and the tag is stripped from the title. The push line for each category lives in `src/push.mjs`. Info requests send no push. On the Mac, digest and info requests do not raise the panel, play a sound or change the badge.
+To halt Digital Vinav, reply `STOP` to one of its questions or tap **Emergency stop Digital Vinav** on the session page. Both run `~/.copilot/dv/bin/dv stop` on the Mac. The phone also reports its timezone, which the Mac saves to `~/Library/Application Support/Notify/phone.json` for local tools.
+
 ### Sessions, chat and hierarchy
 
 Open **Sessions**, choose a session, then select **Chat** or **Hierarchy**. Sessions without an active connection stay visible but cannot receive instructions. Chat uses the available screen space with its composer below the conversation. It shows recent reported messages, not a complete copy of terminal history; **Tools & thinking** starts collapsed and opens when needed. New replies do not pull you away from older messages: use **Jump to latest** to catch up. Copy buttons preserve message and code text.
