@@ -31,7 +31,8 @@ const BODIES = {
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
-  const named = typeof data.title === 'string' && data.title.length <= 32 && /^[A-Z][a-z]*( [A-Z][a-z]*)*$/.test(data.title) && BODIES[data.tag];
+  const known = typeof data.tag === 'string' && /^notify-(approval|urgent|digest)$/.test(data.tag);
+  const named = known && typeof data.title === 'string' && data.title.length <= 32 && /^[A-Z][a-z]*( [A-Z][a-z]*)*$/.test(data.title);
   const title = named ? data.title : 'Notify';
   const body = named ? BODIES[data.tag](title) + TAIL : GENERIC_BODY;
   const tag = named ? data.tag : 'notify-attention';
