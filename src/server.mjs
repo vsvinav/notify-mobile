@@ -16,6 +16,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
 const comparison = () => String(randomInt(0, 1000000)).padStart(6, '0');
 const keyOf = item => `${item.sessionID}\0${item.request.id}\0${item.ticket}`;
+const validZone = z => typeof z === 'string' && z.length <= 64 && /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/.test(z);
 const publicDirectory = new URL('../public/', import.meta.url);
 
 class HttpError extends Error {
@@ -133,8 +134,10 @@ export async function createCompanion({
       devices: state.devices.map(d => ({
         id: d.id, name: d.name,
         online: d.expires > now() && now() - (lastSeen.get(d.id) ?? -Infinity) < 10000,
-        pushEnabled: !!d.subscription && d.expires > now()
+        pushEnabled: !!d.subscription && d.expires > now(),
+        timezone: d.timezone
       })),
+      phoneTimezone: state.devices.filter(d => d.timezone).sort((a, b) => (b.timezoneAt ?? 0) - (a.timezoneAt ?? 0))[0]?.timezone,
       ...(pushMessage ? { pushMessage } : {})
     } });
   };
@@ -348,6 +351,11 @@ export async function createCompanion({
       return json(response, result.status, result.data);
     }
     if (path === '/api/state') {
+      if (validZone(input.timezone) && device.timezone !== input.timezone) {
+        device.timezone = input.timezone; device.timezoneAt = now();
+        try { await store.write(state); } catch { /* status still reports the in-memory value */ }
+        status();
+      }
       return json(response, 200, {
         paired: true, device: { id: device.id, name: device.name }, connected: fresh(),
         requests: fresh() ? requests.map(item => ({ ...item, sending: item.sending || blocked.has(keyOf(item)) })) : [],

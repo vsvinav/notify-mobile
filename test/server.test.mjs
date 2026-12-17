@@ -393,3 +393,15 @@ test('a higher-rank request arriving while a push is in flight is still delivere
   assert.equal(bodies.length, 2);
   assert.match(bodies.at(-1), /needs a decision/);
 });
+
+test('device timezone is stored from /api/state and reported in status', async t => {
+  const f = await fixture(); t.after(f.close);
+  const phone = await pair(f);
+  await f.call('/api/state', { timezone: 'Asia/Kolkata' }, phone);
+  const status = f.events.findLast(e => e.type === 'status').status;
+  assert.equal(status.phoneTimezone, 'Asia/Kolkata');
+  assert.equal(status.devices.find(d => d.id === phone.id).timezone, 'Asia/Kolkata');
+  const bad = await f.call('/api/state', { timezone: 'Not/A Zone;rm' }, phone);
+  assert.equal(bad.status, 200, 'bad zone is ignored, not fatal');
+  assert.equal(f.events.findLast(e => e.type === 'status').status.phoneTimezone, 'Asia/Kolkata');
+});

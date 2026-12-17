@@ -433,7 +433,7 @@ async function refresh() {
   if (polling || document.hidden) return;
   polling = true;
   try {
-    state = await api('state', {}, 6000);
+    state = await api('state', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }, 6000);
     lastRefresh = Date.now(); connected = state.connected && navigator.onLine;
     if (!paired) { paired = true; buildWorkspace(); }
     status(connected ? 'Connected' : 'Mac unavailable', connected);
