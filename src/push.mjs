@@ -12,6 +12,7 @@ export const genericPayload = JSON.stringify({
   tag: 'notify-attention', url: '/'
 });
 
+export const RANK = { approval: 3, urgent: 2, digest: 1 };
 const TAIL = ' Open the app to review on your local network.';
 const BODIES = { approval: 'Digital Vinav needs a decision.', urgent: 'Digital Vinav: something urgent.', digest: 'Digital Vinav: your digest is ready.' };
 // Push text is fixed per category so no request content ever leaves the LAN.

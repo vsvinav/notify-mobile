@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { certificates } from './certificates.mjs';
 import { privateDirectory, stateStore } from './storage.mjs';
 import { selectNetwork, privateIPv4, sameSubnet, networkPresent } from './network.mjs';
-import { genericPayload, payloadFor, generateVAPIDKeys, validSubscription, pushSender } from './push.mjs';
+import { genericPayload, payloadFor, RANK, generateVAPIDKeys, validSubscription, pushSender } from './push.mjs';
 import { object, validSnapshot, validReply } from './validation.mjs';
 import { Workspace } from './workspace.mjs';
 
@@ -185,34 +185,41 @@ export async function createCompanion({
       }
     }
   }
-  function enqueuePush(payload = genericPayload) {
-    if (pushQueued >= 1 || closed) return;
+  let nextPayload, nextRank = -1;
+  // A higher-rank payload arriving while a push is queued or in flight replaces or follows it instead of being dropped.
+  function enqueuePush(payload = genericPayload, rank = 0) {
+    if (closed || rank <= nextRank) return;
+    nextPayload = payload; nextRank = rank;
+    if (pushQueued >= 1) return;
     pushQueued++;
     pushQueue = pushQueue.then(async () => {
-      if (closed) return;
       const failures = [];
-      for (const device of [...state.devices]) {
-        if (closed || !device.subscription || device.expires <= now() || !state.devices.includes(device)) continue;
-        const subscription = device.subscription;
-        try {
-          await sendPush(subscription, payload);
-        } catch (error) {
-          if (error.statusCode === 404 || error.statusCode === 410) {
-            if (state.devices.includes(device) && device.subscription === subscription) {
-              delete device.subscription; await store.write(state);
+      while (nextPayload && !closed) {
+        const payload = nextPayload; nextPayload = undefined;
+        for (const device of [...state.devices]) {
+          if (closed || !device.subscription || device.expires <= now() || !state.devices.includes(device)) continue;
+          const subscription = device.subscription;
+          try {
+            await sendPush(subscription, payload);
+          } catch (error) {
+            if (error.statusCode === 404 || error.statusCode === 410) {
+              if (state.devices.includes(device) && device.subscription === subscription) {
+                delete device.subscription; await store.write(state);
+              }
+              failures.push('A push subscription expired. Enable alerts again on that phone.');
+            } else {
+              failures.push('Push could not reach a provider. Check the Mac internet connection and try a generic test from Settings.');
             }
-            failures.push('A push subscription expired. Enable alerts again on that phone.');
-          } else {
-            failures.push('Push could not reach a provider. Check the Mac internet connection and try a generic test from Settings.');
           }
         }
       }
+      if (closed) return;
       pushMessage = failures.length ? [...new Set(failures)].join(' ') : undefined;
       status();
     }).catch(() => {
       pushMessage = 'Push state could not be saved. Check permissions and free space in the mobile data directory.';
       report(pushMessage); status();
-    }).finally(() => { pushQueued--; });
+    }).finally(() => { pushQueued--; nextPayload = undefined; nextRank = -1; });
   }
   async function command(message) {
     if (!object(message) || typeof message.type !== 'string') throw new Error('Invalid mobile command.');
@@ -242,14 +249,14 @@ export async function createCompanion({
           if (seen.has(id)) continue;
           unseen = true; seen.add(id);
           const category = item.category ?? 'approval';
-          const rank = { approval: 3, urgent: 2, digest: 1 }[category] ?? 0;
+          const rank = RANK[category] ?? 0;
           if (rank > bestRank) { bestRank = rank; best = payloadFor(category, item.persona ?? ''); }
         }
         if (unseen) {
           state.seen = [...seen].slice(-MAX_SEEN);
           try { await store.write(state); }
           catch { available = false; status(); throw new Error('Cannot save mobile notification deduplication state. Check disk permissions and space.'); }
-          if (best) enqueuePush(best);
+          if (best) enqueuePush(best, bestRank);
         }
         status();
         break;

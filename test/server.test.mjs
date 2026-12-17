@@ -374,3 +374,22 @@ test('snapshot accepts category and persona, pushes per category and skips info'
   await assert.rejects(f.app.command({ type: 'snapshot', requests: [item('t4', 'bogus')], total: 1 }), /invalid/);
   await assert.rejects(f.app.command({ type: 'snapshot', requests: [{ ...item('t5', 'approval'), persona: 'Bad!' }], total: 1 }), /invalid/);
 });
+
+test('a higher-rank request arriving while a push is in flight is still delivered', async t => {
+  const bodies = [];
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const f = await fixture({ pushSend: async (_subscription, payload) => { await gate; bodies.push(JSON.parse(payload).body); } });
+  t.after(f.close);
+  const { cookie } = await pair(f);
+  const subscription = { endpoint: 'https://web.push.apple.com/test', keys: { p256dh: 'B' + 'a'.repeat(86), auth: 'a'.repeat(22) } };
+  await f.call('/api/push', { subscription }, { cookie });
+  const item = (ticket, category) => ({ ...permission(ticket), notificationID: `n-${ticket}`,
+    request: { ...permission().request, id: `r-${ticket}` }, category, persona: 'digital-vinav' });
+  const digest = item('t1', 'digest'), approval = item('t2', 'approval');
+  await f.app.command({ type: 'snapshot', requests: [digest], total: 1 });
+  await f.app.command({ type: 'snapshot', requests: [digest, approval], total: 2 });
+  await f.app.command({ type: 'snapshot', requests: [digest, approval, item('t3', 'digest')], total: 3 });
+  release(); await f.app.flushPush();
+  assert.equal(bodies.length, 2);
+  assert.match(bodies.at(-1), /needs a decision/);
+});
