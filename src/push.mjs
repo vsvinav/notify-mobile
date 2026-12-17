@@ -12,6 +12,15 @@ export const genericPayload = JSON.stringify({
   tag: 'notify-attention', url: '/'
 });
 
+const TAIL = ' Open the app to review on your local network.';
+const BODIES = { approval: 'Digital Vinav needs a decision.', urgent: 'Digital Vinav: something urgent.', digest: 'Digital Vinav: your digest is ready.' };
+// Push text is fixed per category so no request content ever leaves the LAN.
+export function payloadFor(category, persona = 'digital-vinav') {
+  if (category === 'info') return null;
+  if (persona !== 'digital-vinav' || !BODIES[category]) return genericPayload;
+  return JSON.stringify({ title: 'Digital Vinav', body: BODIES[category] + TAIL, tag: `notify-${category}`, url: '/' });
+}
+
 export function validPushEndpoint(endpoint) {
   if (typeof endpoint !== 'string' || endpoint.length > 4096) return false;
   try {

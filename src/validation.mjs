@@ -26,7 +26,9 @@ export function validSnapshot(message) {
     if (!object(item) || !nonempty(item.sessionID, 128) || !nonempty(item.ticket, 256) ||
       !nonempty(item.notificationID, 512) || !text(item.sessionName) || !text(item.project) || !text(item.agent, 128) ||
       !/^#[a-fA-F0-9]{6}$/.test(item.color) || typeof item.sending !== 'boolean' ||
-      (item.error !== undefined && !text(item.error)) || !Array.isArray(item.fields) || item.fields.length > 256) return false;
+      (item.error !== undefined && !text(item.error)) || !Array.isArray(item.fields) || item.fields.length > 256 ||
+      (item.category !== undefined && !['approval', 'urgent', 'digest', 'info'].includes(item.category)) ||
+      (item.persona !== undefined && !(typeof item.persona === 'string' && /^[a-z-]{1,32}$/.test(item.persona)))) return false;
     const r = item.request;
     if (!object(r) || !nonempty(r.id, 128) || !nonempty(r.title) || !text(r.detail) ||
       !['permission', 'question'].includes(r.kind) || !Array.isArray(r.questions) || r.questions.length > 64) return false;

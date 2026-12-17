@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stat, readFile, writeFile, symlink } from 'node:fs/promises';
 import { fixture, pair, permission, question } from './fixtures.mjs';
-import { validPushEndpoint, genericPayload, publicPushAddress } from '../src/push.mjs';
+import { validPushEndpoint, genericPayload, publicPushAddress, payloadFor } from '../src/push.mjs';
 import { privateIPv4, sameSubnet } from '../src/network.mjs';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -342,4 +342,35 @@ test('generated CA name constraints reject a public DNS identity', async t => {
     run('/usr/bin/openssl', ['verify', '-CAfile', `${f.directory}/ca.pem`, certificate], options),
     error => /permitted subtree violation/i.test(`${error.stdout} ${error.stderr}`)
   );
+});
+
+test('push payload body depends only on category and never includes content', () => {
+  const bodies = ['approval', 'urgent', 'digest'].map(c => JSON.parse(payloadFor(c)).body);
+  assert.deepEqual(bodies, [
+    'Digital Vinav needs a decision. Open the app to review on your local network.',
+    'Digital Vinav: something urgent. Open the app to review on your local network.',
+    'Digital Vinav: your digest is ready. Open the app to review on your local network.'
+  ]);
+  assert.equal(JSON.parse(payloadFor('approval', 'copilot')).body, 'Notify needs you. Open the app to review on your local network.');
+  assert.equal(payloadFor('info'), null);
+});
+
+test('snapshot accepts category and persona, pushes per category and skips info', async t => {
+  const bodies = [];
+  const f = await fixture({ pushSend: async (_subscription, payload) => { bodies.push(JSON.parse(payload).body); } });
+  t.after(f.close);
+  const { cookie } = await pair(f);
+  const subscription = { endpoint: 'https://web.push.apple.com/test', keys: { p256dh: 'B' + 'a'.repeat(86), auth: 'a'.repeat(22) } };
+  assert.equal((await f.call('/api/push', { subscription }, { cookie })).status, 200);
+  const item = (ticket, category) => ({ ...permission(ticket), notificationID: `n-${ticket}`,
+    request: { ...permission().request, id: `r-${ticket}` }, category, persona: 'digital-vinav' });
+  const digest = item('t1', 'digest'), info = item('t2', 'info'), urgent = item('t3', 'urgent');
+  await f.app.command({ type: 'snapshot', requests: [digest], total: 1 }); await f.app.flushPush();
+  assert.equal(bodies.length, 1); assert.match(bodies.at(-1), /digest is ready/);
+  await f.app.command({ type: 'snapshot', requests: [digest, info], total: 2 }); await f.app.flushPush();
+  assert.equal(bodies.length, 1);
+  await f.app.command({ type: 'snapshot', requests: [digest, info, urgent], total: 3 }); await f.app.flushPush();
+  assert.equal(bodies.length, 2); assert.match(bodies.at(-1), /something urgent/);
+  await assert.rejects(f.app.command({ type: 'snapshot', requests: [item('t4', 'bogus')], total: 1 }), /invalid/);
+  await assert.rejects(f.app.command({ type: 'snapshot', requests: [{ ...item('t5', 'approval'), persona: 'Bad!' }], total: 1 }), /invalid/);
 });

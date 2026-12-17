@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { certificates } from './certificates.mjs';
 import { privateDirectory, stateStore } from './storage.mjs';
 import { selectNetwork, privateIPv4, sameSubnet, networkPresent } from './network.mjs';
-import { genericPayload, generateVAPIDKeys, validSubscription, pushSender } from './push.mjs';
+import { genericPayload, payloadFor, generateVAPIDKeys, validSubscription, pushSender } from './push.mjs';
 import { object, validSnapshot, validReply } from './validation.mjs';
 import { Workspace } from './workspace.mjs';
 
@@ -185,7 +185,7 @@ export async function createCompanion({
       }
     }
   }
-  function enqueuePush() {
+  function enqueuePush(payload = genericPayload) {
     if (pushQueued >= 1 || closed) return;
     pushQueued++;
     pushQueue = pushQueue.then(async () => {
@@ -195,7 +195,7 @@ export async function createCompanion({
         if (closed || !device.subscription || device.expires <= now() || !state.devices.includes(device)) continue;
         const subscription = device.subscription;
         try {
-          await sendPush(subscription, genericPayload);
+          await sendPush(subscription, payload);
         } catch (error) {
           if (error.statusCode === 404 || error.statusCode === 410) {
             if (state.devices.includes(device) && device.subscription === subscription) {
@@ -236,16 +236,20 @@ export async function createCompanion({
           }
         }
         const seen = new Set(state.seen);
-        let unseen = false;
+        let unseen = false, best = null, bestRank = 0;
         for (const item of requests) {
           const id = hash(item.notificationID);
-          if (!seen.has(id)) { unseen = true; seen.add(id); }
+          if (seen.has(id)) continue;
+          unseen = true; seen.add(id);
+          const category = item.category ?? 'approval';
+          const rank = { approval: 3, urgent: 2, digest: 1 }[category] ?? 0;
+          if (rank > bestRank) { bestRank = rank; best = payloadFor(category, item.persona ?? ''); }
         }
         if (unseen) {
           state.seen = [...seen].slice(-MAX_SEEN);
           try { await store.write(state); }
           catch { available = false; status(); throw new Error('Cannot save mobile notification deduplication state. Check disk permissions and space.'); }
-          enqueuePush();
+          if (best) enqueuePush(best);
         }
         status();
         break;
