@@ -148,6 +148,8 @@ Requests can carry a category: `approval` (the default), `urgent`, `digest` or `
 #### Digital Vinav
 
 Categories come from a Digital Vinav session, which the Mac bridge starts with `NOTIFY_PERSONA=digital-vinav`. The session prefixes an `ask_user` message with `[dv:approval]`, `[dv:urgent]`, `[dv:digest]` or `[dv:info]`; an untagged message is an approval and the tag is stripped from the title. The push line for each category lives in `src/push.mjs`. Info requests send no push. On the Mac, digest and info requests do not raise the panel, play a sound or change the badge.
+Over the internet transport the phone alert carries two fixed words beside the event id: the request category (`approval`, `urgent` or `digest`) and the persona (`digital-vinav`). The Android app turns them into the title, for example "Digital Vinav needs a decision". No request text travels; the Mac, the relay and the phone each check the words against the same short list. `info` requests never alert the phone. The remote web page labels urgent, digest and info requests with the same pill the LAN page uses.
+
 To halt Digital Vinav, reply `STOP` to one of its questions or tap **Emergency stop Digital Vinav** on the session page. Both run `~/.copilot/dv/bin/dv stop` on the Mac. The phone also reports its timezone, which the Mac saves to `~/Library/Application Support/Notify/phone.json` for local tools.
 
 ### Sessions, chat and hierarchy
@@ -251,7 +253,7 @@ To disconnect a phone, choose **Revoke** beside it in the Mac's Phone connection
 ## A few things to know
 
 - **Same network for now.** Your Mac must be awake. An alert can arrive elsewhere, but reading and answering requests requires reaching the Mac on its local network.
-- **Private request and conversation details.** Requests, session activity and instructions travel over local HTTPS and are not stored in the phone's offline cache. Generic background alerts use Apple, Google or Mozilla push services; there is no hosted Notify relay.
+- **Private request and conversation details.** Requests, session activity and instructions travel over local HTTPS and are not stored in the phone's offline cache. Background alerts carry only an event id and, for Digital Vinav, the category and persona words; they use Apple, Google or Mozilla push services, and there is no hosted Notify relay.
 - **First-time setup is still hands-on.** Phone certificate trust, installation and real lock-screen delivery have not yet been verified on physical iPhone/Android devices. Try setup and a test alert on your own phone before relying on it.
 
 ---
@@ -286,7 +288,8 @@ Mac status and browser state contain no provider token.
 
 The companion observes validated native `snapshot` messages. Only a newly waiting
 request emits bearer-authenticated `/v1/remote/mac/attention` with a random
-`eventID` and `issuedAt`. Requests/conversations never leave encrypted channels.
+`eventID`, `issuedAt` and, when the request has one, the `category` and
+`persona` words. Requests/conversations never leave encrypted channels.
 There is no Swift IPC extension and no status-poll-triggered FCM write or send.
 The service persists a bounded two-minute event history and a 30-second per-Mac
 send limit, then rechecks the current storage fence and device route immediately

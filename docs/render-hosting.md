@@ -72,7 +72,7 @@ private FCM routing token. This is minimal delivery metadata, not conversation o
 command storage. Configure `NOTIFY_FCM_ENABLED=true` only with the explicit
 Firebase project and secret file, the FCM HTTP v1 API enabled, and
 `cloudmessaging.messages.create` granted to that restricted service account.
-Notifications contain only a generic attention event; FCM is not command transport.
+Notifications contain only a generic attention event plus the optional `category` and `persona` enum words; FCM is not command transport.
 The Android client must be built for the same Firebase project. The stock app's
 service origin is fixed; a different self-hosted service requires a client rebuild.
 
@@ -219,7 +219,7 @@ at most 16 KiB, no content encoding, and no unexpected fields.
 | `/v1/remote/grant/renew` | `id`, `signature`; connected, unexpired grant, current same-account phone cookie or original native Mac Bearer credential |
 | `/v1/remote/push/begin` | `macID`, `deviceID`, `token` (or `null` to remove); current account session for an approved device |
 | `/v1/remote/push/finish` | `id`, `signature`; same-account signed device proof |
-| `/v1/remote/mac/attention` | `eventID`, `issuedAt`; native Mac Bearer credential; generic attention notification only |
+| `/v1/remote/mac/attention` | `eventID`, `issuedAt`, optional `category` (`approval\|urgent\|digest\|info`) and `persona` (`^[a-z-]{1,32}$`); native Mac Bearer credential; the words are forwarded to the phone, only the ids are stored |
 
 Clients sign authority-issued challenges using the documented P-256 domain
 separator and UTF-8 JSON challenge, with canonical base64url DER signatures. Phone grant completion
