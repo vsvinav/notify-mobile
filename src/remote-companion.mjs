@@ -82,7 +82,7 @@ export async function createRemoteCompanion({ directory, origin, emit,
   const channelWork = new Set(), lifetime = new AbortController();
   let attentionWork, lastAttention = -Infinity;
   let genericAttention = false, attentionWaiting = false, attentionPending = false;
-  let attentionUntil = 0, attentionWallUntil = 0, attentionError, attentionSignal = {};
+  let attentionUntil = 0, attentionWallUntil = 0, attentionError, attentionSignal = {}, attentionGeneration = 0;
   const openCrypto = () => cryptoProcess(executable, ['load-identity', state.macID, JSON.stringify([...Buffer.from(state.publicKey, 'base64url')])]);
   const raw = await readPrivate(file);
   if (raw === null) {
@@ -131,7 +131,7 @@ export async function createRemoteCompanion({ directory, origin, emit,
   });
   function publishAttention(waiting, changed, signal = {}) {
     attentionWaiting = waiting;
-    if (!waiting) { attentionPending = false; attentionError = undefined; attentionSignal = {}; return; }
+    if (!waiting) { attentionPending = false; attentionError = undefined; attentionSignal = {}; attentionGeneration++; return; }
     const now = performance.now();
     if (changed) {
       attentionPending = true;
@@ -152,12 +152,13 @@ export async function createRemoteCompanion({ directory, origin, emit,
     attentionPending = false;
     lastAttention = now;
     const credential = state.credential;
-    const sending = attentionSignal;
+    const sending = attentionSignal, generation = attentionGeneration;
     attentionSignal = {};
     const unavailable = () => {
       if (closed || credential !== state.credential || !attentionWaiting) return;
       attentionPending = true;
-      attentionSignal = strongerSignal(attentionSignal, sending);
+      // A signal from a request that was cleared meanwhile must not ride on the retry.
+      if (generation === attentionGeneration) attentionSignal = strongerSignal(attentionSignal, sending);
       attentionError = 'Phone alert delivery was not confirmed. Retrying briefly while a request is waiting.';
       status();
     };

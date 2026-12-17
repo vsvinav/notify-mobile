@@ -168,9 +168,91 @@ test('generic attention carries the strongest category and persona words to the 
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(Object.keys(sent[2]).sort(), ['eventID', 'issuedAt'], 'A sent signal does not leak into later alerts');
 
-    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: true, category: 'panic' }));
-    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: true, persona: 'Digital Vinav' }));
-    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: false, category: 'urgent' }));
+    const invalid = { status: 400, message: 'Invalid generic attention signal.' };
+    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: true, category: 'panic' }), invalid);
+    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: true, persona: 'Digital Vinav' }), invalid);
+    await assert.rejects(helper.command({ type: 'attention', waiting: true, changed: false, category: 'urgent' }), invalid);
+  } finally { await helper.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('attention retries keep signals only for requests that are still waiting', async t => {
+  const root = join(process.cwd(), '.test-data');
+  await mkdir(root, { recursive: true });
+  const directory = await mkdtemp(join(root, 'attention-retry-'));
+  const origin = 'https://notify.example', macID = randomUUID(), macKey = key();
+  const device = { id: randomUUID(), name: 'Phone', publicKey: key() };
+  await writeFile(join(directory, 'identity.json'), JSON.stringify({
+    version: 1, origin, macID, publicKey: macKey, owner: { issuer: origin, subject: 'owner' },
+    devices: [device], credential: 'c'.repeat(43), setupID: 'setup'
+  }), { mode: 0o600 });
+  let time = 0, accept = true, hold;
+  t.mock.method(performance, 'now', () => time);
+  const sent = [], events = [];
+  const retries = () => events.filter(e => e.status?.message?.includes('Retrying briefly')).length;
+  const helper = await createRemoteCompanion({
+    directory, origin, emit: event => events.push(event),
+    cryptoProcess: () => ({
+      async call(op) {
+        assert.equal(op, 'identity');
+        return [...Buffer.from(macKey, 'base64url')];
+      },
+      async close() {}
+    }),
+    fetchRequest: async (url, options) => {
+      if (url.endsWith('/mac/attention')) {
+        sent.push(JSON.parse(options.body));
+        if (hold) await hold.promise;
+        return Response.json({ accepted: accept });
+      }
+      if (url.endsWith('/mac/status')) return Response.json({
+        macID, pending: null, devices: [{ deviceID: device.id, name: device.name, publicKey: device.publicKey }]
+      });
+      return Response.json({ error: 'No foreground phone' }, { status: 503 });
+    }
+  });
+  try {
+    accept = false;
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'urgent', persona: 'digital-vinav' });
+    await until(() => sent.length === 1 && retries() > 0);
+    accept = true;
+    time = 32000;
+    await helper.command({ type: 'attention', waiting: true, changed: false });
+    await until(() => sent.length === 2);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(sent[1]).sort(), ['category', 'eventID', 'issuedAt', 'persona']);
+    assert.equal(sent[1].category, 'urgent', 'A failed alert retries with its original signal');
+    assert.equal(sent[1].persona, 'digital-vinav');
+
+    time = 64000;
+    accept = false;
+    hold = Promise.withResolvers();
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'approval' });
+    await until(() => sent.length === 3);
+    assert.equal(sent[2].category, 'approval');
+    await helper.command({ type: 'attention', waiting: false, changed: false });
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'digest' });
+    assert.equal(sent.length, 3, 'A new request waits behind the in-flight alert');
+    const seen = retries();
+    hold.resolve();
+    hold = undefined;
+    await until(() => retries() > seen);
+    accept = true;
+    time = 96000;
+    await helper.command({ type: 'attention', waiting: true, changed: false });
+    await until(() => sent.length === 4);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(sent[3]).sort(), ['category', 'eventID', 'issuedAt']);
+    assert.equal(sent[3].category, 'digest', 'A signal from a request that was cleared does not ride on the retry');
+
+    time = 100000;
+    await helper.command({ type: 'attention', waiting: true, changed: true, category: 'urgent', persona: 'digital-vinav' });
+    assert.equal(sent.length, 4, 'Inside the cooldown the alert waits');
+    await helper.command({ type: 'attention', waiting: false, changed: false });
+    time = 128000;
+    await helper.command({ type: 'attention', waiting: true, changed: true });
+    await until(() => sent.length === 5);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(sent[4]).sort(), ['eventID', 'issuedAt'], 'Clearing the wait drops the unsent signal');
   } finally { await helper.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
