@@ -145,12 +145,13 @@ Keep the app open until your reply is acknowledged. Completed requests disappear
 
 Requests can carry a category: `approval` (the default), `urgent`, `digest` or `info`. Approvals and urgent items stay in **Inbox**; digests and notes open under **Briefings**, so reading does not compete with deciding. Each tab shows its own waiting count and a request shows its category below the title. Push alerts use one fixed line per category and never include request details. Web Push has no notification channels, so the phone cannot route categories to different sounds or priorities; urgent alerts use their own notification tag and re-alert when a newer one arrives, while other categories replace an unread alert of the same kind.
 
-#### Digital Vinav
+#### Personas
 
-Categories come from a Digital Vinav session, which the Mac bridge starts with `NOTIFY_PERSONA=digital-vinav`. The session prefixes an `ask_user` message with `[dv:approval]`, `[dv:urgent]`, `[dv:digest]` or `[dv:info]`; an untagged message is an approval and the tag is stripped from the title. The push line for each category lives in `src/push.mjs`. Info requests send no push. On the Mac, digest and info requests do not raise the panel, play a sound or change the badge.
-Over the internet transport the phone alert carries two fixed words beside the event id: the request category (`approval`, `urgent` or `digest`) and the persona (`digital-vinav`). The Android app turns them into the title, for example "Digital Vinav needs a decision". No request text travels; the Mac, the relay and the phone each check the words against the same short list. `info` requests never alert the phone. The remote web page labels urgent, digest and info requests with the same pill the LAN page uses.
+Categories come from a persona session, which the Mac bridge starts with `NOTIFY_PERSONA=<slug>` (lowercase letters and dashes, up to 32 characters). The slug becomes the display name: `ops-bot` is shown as "Ops Bot". The session prefixes an `ask_user` message with `[<slug>:approval]`, `[<slug>:urgent]`, `[<slug>:digest]` or `[<slug>:info]`; an untagged message is an approval and the tag is stripped from the title. Push alerts use the display name, for example "Ops Bot needs a decision"; a session without a persona keeps the generic "Notify needs you" line. Info requests send no push. On the Mac, digest and info requests do not raise the panel, play a sound or change the badge.
 
-To halt Digital Vinav, reply `STOP` to one of its questions or tap **Emergency stop Digital Vinav** on the session page. Both run `~/.copilot/dv/bin/dv stop` on the Mac. The phone also reports its timezone, which the Mac saves to `~/Library/Application Support/Notify/phone.json` for local tools.
+Over the internet transport the phone alert carries two fixed words beside the event id: the request category (`approval`, `urgent` or `digest`) and the persona slug. The Android app turns them into the title. No request text travels; the Mac, the relay and the phone each check the words against the same short rules. `info` requests never alert the phone. The remote web page labels urgent, digest and info requests with the same pill the LAN page uses.
+
+A persona can declare a stop command by placing an executable at `~/Library/Application Support/Notify/personas/<slug>/stop` on the Mac. Sessions whose persona has one are reported as stoppable; only those show **Emergency stop <Name>** on the session page and honour a `STOP` reply. Both run that command on the Mac. The phone also reports its timezone, which the Mac saves to `~/Library/Application Support/Notify/phone.json` for local tools.
 
 ### Sessions, chat and hierarchy
 
@@ -253,7 +254,7 @@ To disconnect a phone, choose **Revoke** beside it in the Mac's Phone connection
 ## A few things to know
 
 - **Same network for now.** Your Mac must be awake. An alert can arrive elsewhere, but reading and answering requests requires reaching the Mac on its local network.
-- **Private request and conversation details.** Requests, session activity and instructions travel over local HTTPS and are not stored in the phone's offline cache. Background alerts carry only an event id and, for Digital Vinav, the category and persona words; they use Apple, Google or Mozilla push services, and there is no hosted Notify relay.
+- **Private request and conversation details.** Requests, session activity and instructions travel over local HTTPS and are not stored in the phone's offline cache. Background alerts carry only an event id and, for persona sessions, the category and persona words; they use Apple, Google or Mozilla push services, and there is no hosted Notify relay.
 - **First-time setup is still hands-on.** Phone certificate trust, installation and real lock-screen delivery have not yet been verified on physical iPhone/Android devices. Try setup and a test alert on your own phone before relying on it.
 
 ---

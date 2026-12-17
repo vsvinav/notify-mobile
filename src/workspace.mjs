@@ -63,6 +63,7 @@ export function validWorkspace(m) {
       (!s.capabilities.dangerousAutoYes || validPolicy(s.dangerousAutoYes)) &&
       ['subagentCreate', 'subagentRemove', 'subagentCleanup'].every(k => s.capabilities[k] === undefined || bool(s.capabilities[k])) &&
       (s.persona === undefined || typeof s.persona === 'string' && /^[a-z-]{1,32}$/.test(s.persona)) &&
+      (s.stoppable === undefined || bool(s.stoppable)) &&
       (s.managementTicket === undefined || ticket(s.managementTicket)) &&
       (s.subagentTypes === undefined || catalog(s.subagentTypes, 100, 128)) &&
       (s.subagentModels === undefined || catalog(s.subagentModels, 200, 200)) &&
@@ -213,8 +214,8 @@ export class Workspace {
       this.supported = true;
       this.sessions = m.sessions.map(s => {
         const previous = this.sessions.find(old => old.id === s.id && old.ticket === s.ticket)?.dangerousAutoYes;
-        return previous && s.dangerousAutoYes && previous.revision > s.dangerousAutoYes.revision
-          ? { ...s, dangerousAutoYes: previous } : s;
+        const keep = previous && s.dangerousAutoYes && previous.revision > s.dangerousAutoYes.revision;
+        return { ...s, stoppable: s.stoppable === true, ...(keep ? { dangerousAutoYes: previous } : {}) };
       });
       this.total = m.total; this.truncated = m.truncated;
       this.updated = this.now(); this.available = true; this.error = undefined;
@@ -347,7 +348,7 @@ export class Workspace {
         !s.capabilities[input.action === 'stop' ? 'subagentStop' : 'subagentChat'] || ['send', 'interrupt'].includes(input.action))
         this.fail(409, 'Exact subagent is ended, unavailable, or unsupported. No fallback was sent.');
     } else if (input.action === 'kill') {
-      if (s.persona !== 'digital-vinav') this.fail(409, 'Emergency stop is only available for Digital Vinav.');
+      if (s.stoppable !== true) this.fail(409, 'Emergency stop is not available for this session.');
     } else if (!s.capabilities.steering || input.action === 'send' && s.capabilities.steeringImmediate !== true)
       this.fail(409, 'This session does not support the requested delivery mode. Reload its Notify extension or choose Queue.');
     if (off && this.offControls.get(s.id)?.offTicket === input.offTicket)

@@ -250,6 +250,25 @@ test('confirmed controls keep their target and failures retain the phone draft',
   expect(commands).toHaveLength(2);
 });
 
+test('emergency stop is offered only for stoppable sessions and is named after the persona', async ({ page }) => {
+  await openSession(page);
+  await expect(page.getByRole('button', { name: 'Stop main', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Emergency stop/ })).toBeHidden();
+  workspace.sessions[0] = { ...workspace.sessions[0], persona: 'ops-bot', stoppable: true }; changed();
+  const kill = page.getByRole('button', { name: 'Emergency stop Ops Bot', exact: true });
+  await expect(kill).toBeVisible();
+  await kill.click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Stop Ops Bot now?', exact: true })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect.poll(() => commands.length).toBe(1);
+  expect(commands[0]).toMatchObject({ action: 'kill', text: '', sessionID: 'session-1' });
+  expect(commands[0].agentID).toBeUndefined();
+  acknowledge({ ok: true, commandID: 'kill-command', status: 'stopped', detail: 'Ops Bot stopped.' });
+  await expect(page.getByText('Ops Bot stopped.', { exact: true })).toBeVisible();
+  workspace.sessions[0] = { ...workspace.sessions[0], stoppable: false }; changed();
+  await expect(kill).toBeHidden();
+});
+
 test('code remains literal, own echoes are not duplicated, and revocation clears phone drafts', async ({ page, context }) => {
   workspace.detail.activity.push(
     entry('code', 'assistant', '## Checked command\n```sh\nprintf \'<exact> & literal\'\n```'),

@@ -3,6 +3,7 @@ import { lookup } from 'node:dns';
 import { isIP } from 'node:net';
 import * as webPush from 'web-push';
 import { privateIPv4 } from './network.mjs';
+import { personaName } from './persona.mjs';
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '1';
 
@@ -14,12 +15,13 @@ export const genericPayload = JSON.stringify({
 
 export const RANK = { approval: 3, urgent: 2, digest: 1 };
 const TAIL = ' Open the app to review on your local network.';
-const BODIES = { approval: 'Digital Vinav needs a decision.', urgent: 'Digital Vinav: something urgent.', digest: 'Digital Vinav: your digest is ready.' };
-// Push text is fixed per category so no request content ever leaves the LAN.
-export function payloadFor(category, persona = 'digital-vinav') {
+const BODIES = { approval: name => `${name} needs a decision.`, urgent: name => `${name}: something urgent.`, digest: name => `${name}: your digest is ready.` };
+// Push text is fixed per category and persona display name so no request content ever leaves the LAN.
+export function payloadFor(category, persona) {
   if (category === 'info') return null;
-  if (persona !== 'digital-vinav' || !BODIES[category]) return genericPayload;
-  return JSON.stringify({ title: 'Digital Vinav', body: BODIES[category] + TAIL, tag: `notify-${category}`, url: '/' });
+  const name = personaName(persona);
+  if (!name || !BODIES[category]) return genericPayload;
+  return JSON.stringify({ title: name, body: BODIES[category](name) + TAIL, tag: `notify-${category}`, url: '/' });
 }
 
 export function validPushEndpoint(endpoint) {

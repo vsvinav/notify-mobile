@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { stat, readFile, writeFile, symlink } from 'node:fs/promises';
 import { fixture, pair, permission, question } from './fixtures.mjs';
 import { validPushEndpoint, genericPayload, publicPushAddress, payloadFor } from '../src/push.mjs';
+import { personaName } from '../src/persona.mjs';
 import { privateIPv4, sameSubnet } from '../src/network.mjs';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -344,15 +345,21 @@ test('generated CA name constraints reject a public DNS identity', async t => {
   );
 });
 
-test('push payload body depends only on category and never includes content', () => {
-  const bodies = ['approval', 'urgent', 'digest'].map(c => JSON.parse(payloadFor(c)).body);
-  assert.deepEqual(bodies, [
-    'Digital Vinav needs a decision. Open the app to review on your local network.',
-    'Digital Vinav: something urgent. Open the app to review on your local network.',
-    'Digital Vinav: your digest is ready. Open the app to review on your local network.'
+test('push payload depends only on category and persona display name and never includes content', () => {
+  const name = personaName('ops-bot');
+  const payloads = ['approval', 'urgent', 'digest'].map(c => JSON.parse(payloadFor(c, 'ops-bot')));
+  assert.deepEqual(payloads.map(p => p.title), [name, name, name]);
+  assert.deepEqual(payloads.map(p => p.body), [
+    `${name} needs a decision. Open the app to review on your local network.`,
+    `${name}: something urgent. Open the app to review on your local network.`,
+    `${name}: your digest is ready. Open the app to review on your local network.`
   ]);
-  assert.equal(JSON.parse(payloadFor('approval', 'copilot')).body, 'Notify needs you. Open the app to review on your local network.');
-  assert.equal(payloadFor('info'), null);
+  assert.deepEqual(payloads.map(p => p.tag), ['notify-approval', 'notify-urgent', 'notify-digest']);
+  assert.equal(JSON.parse(payloadFor('approval', 'digital-vinav')).title, personaName('digital-vinav'));
+  for (const persona of [undefined, '', 'Bad!', '---']) assert.equal(payloadFor('approval', persona), genericPayload, String(persona));
+  assert.equal(payloadFor('bogus', 'ops-bot'), genericPayload);
+  assert.equal(JSON.parse(genericPayload).title, 'Notify');
+  assert.equal(payloadFor('info', 'ops-bot'), null);
 });
 
 test('snapshot accepts category and persona, pushes per category and skips info', async t => {

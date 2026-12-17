@@ -1,3 +1,4 @@
+import { personaName } from './persona.mjs';
 function portrait(main, state) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 120 90');
@@ -168,7 +169,7 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
     sendButton = button('Send', 'primary', () => prepare('queue'));
     interruptButton = button('Interrupt', '', () => prepare('interrupt'));
     stopButton = button('Stop main', 'deny', () => prepare('stop'));
-    killButton = button('Emergency stop Digital Vinav', 'deny', () => prepare('kill')); killButton.hidden = true;
+    killButton = button('Emergency stop', 'deny', () => prepare('kill')); killButton.hidden = true;
     actions.append(sendButton, interruptButton, stopButton, killButton);
     controlNote = el('p', '', 'message'); controlNote.setAttribute('role', 'status');
     form.append(inputLabel, actions, controlNote);
@@ -179,7 +180,7 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
   }
   function unsupported(action) {
     if (!live()) return 'Reconnect with a fresh session before sending.';
-    if (action === 'kill') return session().persona === 'digital-vinav' ? null : 'Emergency stop is only available for Digital Vinav.';
+    if (action === 'kill') return session().stoppable === true ? null : 'Emergency stop is not available for this session.';
     if (agentID) {
       if (detail().team?.error) return detail().team.error;
       if (!agent() || !['running', 'idle'].includes(agent().status)) return 'This subagent is unavailable or has ended. Its chat is read-only.';
@@ -197,7 +198,8 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
     interruptButton.disabled = busy || !!unsupported('interrupt') || !composer.value.trim();
     stopButton.textContent = agentID ? 'Stop subagent' : 'Stop main';
     stopButton.disabled = busy || !!unsupported('stop');
-    killButton.hidden = !!agentID || session().persona !== 'digital-vinav';
+    killButton.hidden = !!agentID || session().stoppable !== true;
+    killButton.textContent = `Emergency stop ${personaName(session().persona) || session().name}`;
     killButton.disabled = busy || !!unsupported('kill');
     controlNote.classList.toggle('error', !!delivery?.error);
     controlNote.textContent = busy ? 'Waiting for agent acknowledgment…' :
@@ -302,10 +304,10 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
     const destination = key();
     if (action === 'queue') { void dispatch(payload, destination); return; }
     dialog = el('dialog', undefined, 'control-confirmation');
-    const title = el('h2', action === 'kill' ? 'Stop Digital Vinav now?' : action === 'stop' ? `Stop ${name()}?` : 'Interrupt the main agent?');
+    const title = el('h2', action === 'kill' ? `Stop ${personaName(session().persona) || session().name} now?` : action === 'stop' ? `Stop ${name()}?` : 'Interrupt the main agent?');
     title.id = 'phone-control-title'; dialog.setAttribute('aria-labelledby', title.id);
     dialog.append(title, el('p', action === 'kill'
-      ? 'It will not restart until you run "dv start" on the Mac.'
+      ? 'This runs the persona\'s stop command on the Mac. It will not restart until you start it there again.'
       : action === 'stop'
       ? agentID ? 'This stops the selected subagent. Its descendants may also stop. Other agents are not selected.'
         : 'This stops the current main-agent turn. It does not delete the session.'

@@ -188,7 +188,7 @@ function buildWorkspace() {
   alerts.append(el('h2', 'Alerts & this phone'));
   pushNote = el('p');
   pushButton = button('Enable alerts', 'primary', enablePush);
-  alerts.append(pushNote, pushButton, el('p', 'Alerts contain only a fixed line such as “Notify needs you” or “Digital Vinav: your digest is ready”, never request details. Open Notify on the same network to see the current request. Permission and OS Focus may delay alerts. Test from Notify Settings on the Mac.'));
+  alerts.append(pushNote, pushButton, el('p', 'Alerts contain only a fixed line such as “Notify needs you” or “Ops Bot: your digest is ready”, never request details. Open Notify on the same network to see the current request. Permission and OS Focus may delay alerts. Test from Notify Settings on the Mac.'));
   settings.append(deviceBar, alerts, setupHelp());
   const navigation = el('nav', undefined, 'primary-navigation');
   navigation.setAttribute('aria-label', 'Notify views');
@@ -246,7 +246,7 @@ function renderReview() {
   }
   emptyView.hidden = !!active;
   emptyView.querySelector('h2').textContent = !connected ? 'Waiting for your Mac' : briefings ? 'Nothing to read right now' : 'All caught up';
-  emptyView.querySelector('p').textContent = briefings ? 'Digests and notes from Digital Vinav appear here.'
+  emptyView.querySelector('p').textContent = briefings ? 'Digests and notes from persona sessions appear here.'
     : 'New requests appear here. Open Sessions to follow your agents, or Settings to enable alerts.';
   const choices = active && !pending.includes(active) ? [active, ...pending] : pending;
   const signature = JSON.stringify(choices.map(card => [card.item.ticket, card.item.sessionName, card.item.request.title]));

@@ -75,6 +75,7 @@ const mime = {
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/app.mjs': ['app.mjs', 'text/javascript; charset=utf-8'],
   '/workspace.mjs': ['workspace.mjs', 'text/javascript; charset=utf-8'],
+  '/persona.mjs': ['persona.mjs', 'text/javascript; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],

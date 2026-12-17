@@ -20,6 +20,7 @@ const ASSETS = new Map([
   ['/remote-lease.mjs', ['remote-lease.mjs', 'text/javascript; charset=utf-8']],
   ['/remote-identity.mjs', ['remote-identity.mjs', 'text/javascript; charset=utf-8']],
   ['/workspace.mjs', ['workspace.mjs', 'text/javascript; charset=utf-8']],
+  ['/persona.mjs', ['persona.mjs', 'text/javascript; charset=utf-8']],
   ['/remote-crypto/channel.js', ['remote-crypto/channel.js', 'text/javascript; charset=utf-8']],
   ['/remote-crypto/channel_bg.wasm', ['remote-crypto/channel_bg.wasm', 'application/wasm']],
   ['/remote-crypto/LICENSES.txt', ['remote-crypto/LICENSES.txt', 'text/plain; charset=utf-8']],
