@@ -141,6 +141,10 @@ When an alert arrives, open **Inbox** to review one request at a time. Read the 
 
 Keep the app open until your reply is acknowledged. Completed requests disappear automatically and the next waiting request opens; there is no **Done** step. Requests answered elsewhere also disappear. Failed or unconfirmed replies stay visible while still pending. If the Mac is offline or the request has changed, Notify disables the action rather than queuing an approval for later.
 
+### Briefings
+
+Requests can carry a category: `approval` (the default), `urgent`, `digest` or `info`. Approvals and urgent items stay in **Inbox**; digests and notes open under **Briefings**, so reading does not compete with deciding. Each tab shows its own waiting count and a request shows its category below the title. Push alerts use one fixed line per category and never include request details. Web Push has no notification channels, so the phone cannot route categories to different sounds or priorities; urgent alerts use their own notification tag and re-alert when a newer one arrives, while other categories replace an unread alert of the same kind.
+
 ### Sessions, chat and hierarchy
 
 Open **Sessions**, choose a session, then select **Chat** or **Hierarchy**. Sessions without an active connection stay visible but cannot receive instructions. Chat uses the available screen space with its composer below the conversation. It shows recent reported messages, not a complete copy of terminal history; **Tools & thinking** starts collapsed and opens when needed. New replies do not pull you away from older messages: use **Jump to latest** to catch up. Copy buttons preserve message and code text.

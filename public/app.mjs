@@ -8,7 +8,9 @@ let list, banner, deviceBar, pushButton, pushNote, state, registration;
 let workerError, pendingInstall;
 let workspace, workspaceVisible = false;
 let view = 'inbox', currentSessionID = null, activeTicket = null, selectView;
-let requestPicker, requestPosition, nextRequest, emptyView, inboxBadge;
+let requestPicker, requestPosition, nextRequest, emptyView, inboxBadge, briefingsBadge;
+const BRIEFING = new Set(['digest', 'info']);
+const isBriefing = item => BRIEFING.has(item.category ?? 'approval');
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -160,7 +162,7 @@ function buildWorkspace() {
   requestPicker.setAttribute('aria-label', 'Review request');
   requestPicker.addEventListener('change', () => { activeTicket = requestPicker.value; renderReview(); });
   nextRequest = button('Next request', 'next-request', () => {
-    const pending = [...cards.values()].filter(card => card.present && !card.succeeded);
+    const pending = [...cards.values()].filter(card => card.present && !card.succeeded && isBriefing(card.item) === (view === 'briefings'));
     const index = pending.findIndex(card => card.item.ticket === activeTicket);
     activeTicket = pending.length ? pending[(index + 1) % pending.length].item.ticket : null;
     renderReview();
@@ -186,12 +188,13 @@ function buildWorkspace() {
   alerts.append(el('h2', 'Alerts & this phone'));
   pushNote = el('p');
   pushButton = button('Enable alerts', 'primary', enablePush);
-  alerts.append(pushNote, pushButton, el('p', 'Alerts contain only “Notify needs you.” Open Notify on the same network to see the current request. Permission and OS Focus may delay alerts. Test from Notify Settings on the Mac.'));
+  alerts.append(pushNote, pushButton, el('p', 'Alerts contain only a fixed line such as “Notify needs you” or “Digital Vinav: your digest is ready”, never request details. Open Notify on the same network to see the current request. Permission and OS Focus may delay alerts. Test from Notify Settings on the Mac.'));
   settings.append(deviceBar, alerts, setupHelp());
   const navigation = el('nav', undefined, 'primary-navigation');
   navigation.setAttribute('aria-label', 'Notify views');
   const destinations = [
     ['inbox', 'Inbox', 'M4 4h16v16H4zM4 13h5l2 3h2l2-3h5'],
+    ['briefings', 'Briefings', 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4'],
     ['sessions', 'Sessions', 'M4 4h16v13H9l-5 4zM8 8h8M8 12h5'],
     ['settings', 'Settings', 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0']
   ];
@@ -202,17 +205,21 @@ function buildWorkspace() {
     if (id === 'inbox') {
       inboxBadge = el('span', '', 'inbox-badge'); inboxBadge.setAttribute('aria-hidden', 'true'); item.append(inboxBadge);
     }
+    if (id === 'briefings') {
+      briefingsBadge = el('span', '', 'briefings-badge'); briefingsBadge.setAttribute('aria-hidden', 'true'); item.append(briefingsBadge);
+    }
     navigation.append(item);
   }
   selectView = (name, remember = true) => {
     const next = destinations.some(([id]) => id === name) ? name : 'inbox';
     const changed = view !== next; view = next;
     workspaceVisible = view === 'sessions';
-    requests.hidden = view !== 'inbox'; settings.hidden = view !== 'settings';
-    document.querySelector('.brand span').textContent = view === 'inbox' ? 'Review' : view === 'sessions' ? 'Sessions' : 'Settings';
+    requests.hidden = view !== 'inbox' && view !== 'briefings'; settings.hidden = view !== 'settings';
+    document.querySelector('.brand span').textContent = view === 'inbox' ? 'Review' : view === 'briefings' ? 'Briefings' : view === 'sessions' ? 'Sessions' : 'Settings';
     document.body.dataset.detail = String(workspaceVisible && currentSessionID !== null);
     for (const item of navigation.children) item.setAttribute('aria-pressed', String(item.dataset.view === view));
     workspace.setVisible(workspaceVisible);
+    if (changed) renderReview();
     if (remember && changed) rememberView();
   };
   root.append(banner, requests, workspace.node, settings, navigation);
@@ -224,9 +231,11 @@ function buildWorkspace() {
 
 function renderReview() {
   if (!paired || !requestPicker) return;
-  const pending = [...cards.values()].filter(card => card.present && !card.succeeded);
+  const waiting = [...cards.values()].filter(card => card.present && !card.succeeded);
+  const briefings = view === 'briefings';
+  const pending = waiting.filter(card => isBriefing(card.item) === briefings);
   const previous = cards.get(activeTicket);
-  if (!previous?.busy && (!previous?.present || previous.succeeded)) activeTicket = pending[0]?.item.ticket ?? null;
+  if ((previous && isBriefing(previous.item) !== briefings) || (!previous?.busy && (!previous?.present || previous.succeeded))) activeTicket = pending[0]?.item.ticket ?? null;
   const active = cards.get(activeTicket);
   for (const [ticket, card] of cards) {
     if (card.succeeded || (!card.present && !card.busy)) {
@@ -236,7 +245,9 @@ function renderReview() {
     } else card.node.hidden = card !== active;
   }
   emptyView.hidden = !!active;
-  emptyView.querySelector('h2').textContent = connected ? 'All caught up' : 'Waiting for your Mac';
+  emptyView.querySelector('h2').textContent = !connected ? 'Waiting for your Mac' : briefings ? 'Nothing to read right now' : 'All caught up';
+  emptyView.querySelector('p').textContent = briefings ? 'Digests and notes from Digital Vinav appear here.'
+    : 'New requests appear here. Open Sessions to follow your agents, or Settings to enable alerts.';
   const choices = active && !pending.includes(active) ? [active, ...pending] : pending;
   const signature = JSON.stringify(choices.map(card => [card.item.ticket, card.item.sessionName, card.item.request.title]));
   if (requestPicker.dataset.signature !== signature) {
@@ -254,8 +265,12 @@ function renderReview() {
   const other = pending.some(card => card !== active);
   nextRequest.disabled = !!active?.busy || !other;
   nextRequest.hidden = !active;
-  inboxBadge.textContent = pending.length;
-  inboxBadge.hidden = pending.length === 0;
+  const briefingsCount = waiting.filter(card => isBriefing(card.item)).length;
+  const inboxCount = waiting.length - briefingsCount;
+  inboxBadge.textContent = inboxCount;
+  inboxBadge.hidden = inboxCount === 0;
+  briefingsBadge.textContent = briefingsCount;
+  briefingsBadge.hidden = briefingsCount === 0;
 }
 window.addEventListener('popstate', event => {
   if (!paired || !selectView) return;
@@ -304,6 +319,8 @@ function requestHeader(item) {
   identity.append(el('p', item.sessionName, 'session-name'), el('p', `${item.agent} · ${item.project}`, 'session-meta'));
   session.append(dot, identity);
   node.append(session, el('h2', item.request.title));
+  const label = { urgent: 'Urgent', digest: 'Digest', info: 'Info' }[item.category];
+  if (label) node.append(el('p', label, `badge badge-${item.category}`));
   if (item.request.detail) node.append(el('p', item.request.detail, 'detail'));
   for (const field of item.fields) {
     const section = el('section', undefined, `field ${field.presentation}`);
@@ -455,7 +472,7 @@ async function refresh() {
         });
         const headerSignature = JSON.stringify({
           sessionName: item.sessionName, project: item.project, agent: item.agent, color: item.color,
-          title: item.request.title, detail: item.request.detail, fields: item.fields
+          title: item.request.title, detail: item.request.detail, fields: item.fields, category: item.category
         });
         if (card && card.signature !== signature) {
           card.node.remove(); cards.delete(item.ticket); card = undefined;
