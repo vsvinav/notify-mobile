@@ -500,3 +500,15 @@ test('real browser passkey registration and discoverable login serialize binary 
   expect(posted[2].data.response.response.attestationObject).toMatch(/^[A-Za-z0-9_-]+$/);
   expect(posted[3].data.response.response.userHandle).toBe(Buffer.from('test-account').toString('base64url'));
 });
+
+test('a Digital Vinav digest shows its category on the card and in the picker', async ({ page }) => {
+  const digest = { ...permission, ticket: 'ticket-digest', sessionName: 'Digital Vinav', category: 'digest', persona: 'digital-vinav',
+    request: { ...permission.request, id: 'request-digest', title: 'Morning digest' } };
+  await setup(page); await pair(page);
+  await page.evaluate(digest => { __requests = [...__requests, digest]; __approve(); }, digest);
+  await page.locator('.request-picker').selectOption('ticket-digest');
+  await expect(page.locator('article.request:visible .badge-digest')).toHaveText('Digest');
+  await expect(page.locator('.request-picker option[value="ticket-digest"]')).toHaveText('Digest · Digital Vinav · Morning digest');
+  await page.locator('.request-picker').selectOption('ticket-original');
+  await expect(page.locator('article.request:visible .badge')).toHaveCount(0);
+});

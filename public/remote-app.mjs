@@ -6,6 +6,7 @@ const app = document.querySelector('#app'), connection = document.querySelector(
 const metadataKey = 'notify-remote-relationships-v1';
 const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const text = (value, max = 65535) => typeof value === 'string' && value.length <= max;
+const CATEGORY_LABEL = { urgent: 'Urgent', digest: 'Digest', info: 'Info' };
 let account, setup, setupError, relationship, transport, workspace, view = 'inbox', channelState = 'disconnected';
 let banner, reconnect, inbox, settings, navigation, picker, list, lastRead = 0, snapshot, pollTimer, leaseTimer, polling = false;
 let generation = 0, selectedTicket, selectedSessionID, confirmation, confirmationCard, signingIn = false;
@@ -264,7 +265,10 @@ function selectView(value) {
 function validRequest(item) {
   const request = item?.request;
   return item && text(item.ticket, 256) && item.ticket && text(item.sessionID, 256) && item.sessionID
-    && text(item.sessionName, 256) && request && text(request.id, 256) && request.id && text(request.title)
+    && text(item.sessionName, 256)
+    && (item.category === undefined || ['approval', 'urgent', 'digest', 'info'].includes(item.category))
+    && (item.persona === undefined || (typeof item.persona === 'string' && /^[a-z-]{1,32}$/.test(item.persona)))
+    && request && text(request.id, 256) && request.id && text(request.title)
     && (request.detail === undefined || text(request.detail)) && ['permission', 'question'].includes(request.kind)
     && Array.isArray(item.fields) && item.fields.every(field => text(field.label) && text(field.value))
     && (request.permissionOptions === undefined || (Array.isArray(request.permissionOptions)
@@ -328,7 +332,8 @@ function renderSelection() {
   if (!waiting.some(card => card.item.ticket === selectedTicket)) selectedTicket = waiting[0]?.item.ticket;
   picker.replaceChildren();
   for (const card of waiting) {
-    const option = el('option', `${card.item.sessionName} · ${card.item.request.title}`); option.value = card.item.ticket; picker.append(option);
+    const label = CATEGORY_LABEL[card.item.category];
+    const option = el('option', `${label ? `${label} · ` : ''}${card.item.sessionName} · ${card.item.request.title}`); option.value = card.item.ticket; picker.append(option);
   }
   picker.hidden = waiting.length < 2; picker.value = selectedTicket || '';
   list.querySelector('.empty')?.remove();
@@ -337,9 +342,9 @@ function renderSelection() {
 }
 function makeCard(item) {
   const node = el('article', undefined, 'request'), body = el('div', undefined, 'request-body');
-  const card = { node, item, forms: new Map(), submitted: false, succeeded: false };
+  const card = { node, item, forms: new Map(), submitted: false, succeeded: false }, label = CATEGORY_LABEL[item.category];
   body.append(el('p', item.sessionName, 'session-name'), el('p', `${item.agent || ''} · ${item.project || ''}`, 'session-meta'),
-    el('h2', item.request.title), el('p', item.request.detail || '', 'detail'));
+    el('h2', item.request.title), ...(label ? [el('p', label, `badge badge-${item.category}`)] : []), el('p', item.request.detail || '', 'detail'));
   for (const field of item.fields) {
     const section = el('section', undefined, `field ${['code', 'diff', 'warning'].includes(field.presentation) ? field.presentation : ''}`);
     section.append(el('p', `${field.target ? `${field.target} · ` : ''}${field.label}`, 'field-label'),
