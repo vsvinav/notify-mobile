@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { Workspace } from './workspace.mjs';
 import { object, validSnapshot, validReply, attentionProjection } from './validation.mjs';
 import { readPanel, panelAction } from './panel-provider.mjs';
+import { RANK, strongerSignal } from './attention-signal.mjs';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const keyOf = item => `${item.sessionID}\0${item.request.id}\0${item.ticket}`;
@@ -43,12 +44,19 @@ export class RemoteActions {
     this.#requests = message.requests; this.#total = message.total; this.#updated = this.#now();
     this.#attentionProjection = attentionProjection(message.attention);
     const keys = new Set(this.#requests.map(keyOf));
-    const newlyWaiting = this.#requests.some(item => !item.sending && !this.#seen.has(keyOf(item)));
+    let signal;
+    for (const item of this.#requests) {
+      if (item.sending || this.#seen.has(keyOf(item))) continue;
+      const category = item.category ?? 'approval';
+      if (RANK[category] === RANK.info) continue;
+      const next = { category, ...(item.persona ? { persona: item.persona } : {}) };
+      signal = signal ? strongerSignal(signal, next) : next;
+    }
     this.#seen = keys;
     for (const key of this.#blocked) if (!keys.has(key)) this.#blocked.delete(key);
     for (const [id, pending] of this.#pending) if (!keys.has(pending.key))
       this.#finish(id, 409, { ok: false, error: 'Request changed. Its earlier reply outcome may be unknown.' });
-    if (newlyWaiting) this.#attention();
+    if (signal) this.#attention(signal);
   }
   async request(path, input, device, signal) {
     if (!object(input) || signal?.aborted) fail(400, 'Invalid or disconnected remote request.');

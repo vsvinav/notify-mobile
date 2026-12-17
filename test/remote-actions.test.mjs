@@ -426,6 +426,28 @@ test('attention observes only new validated waiting requests, not snapshot polli
   actions.close();
 });
 
+test('attention callback receives the strongest category among newly waiting requests, never text', () => {
+  const signals = [];
+  const actions = new RemoteActions({ emit() {}, devices: () => [], attention: signal => signals.push(signal) });
+  const snapshot = requests => ({ type: 'snapshot', total: requests.length, requests });
+  const item = (id, extra = {}) => ({ ...permission(id), request: { ...permission().request, id }, ...extra });
+  actions.command(snapshot([
+    item('a', { category: 'digest', persona: 'digital-vinav' }),
+    item('b', { category: 'urgent', persona: 'digital-vinav' }),
+    item('c', { category: 'info', persona: 'digital-vinav' })
+  ]));
+  assert.deepEqual(signals, [{ category: 'urgent', persona: 'digital-vinav' }]);
+  actions.command(snapshot([
+    item('a', { category: 'digest', persona: 'digital-vinav' }),
+    item('b', { category: 'urgent', persona: 'digital-vinav' }),
+    item('d')
+  ]));
+  assert.deepEqual(signals.at(-1), { category: 'approval' }, 'a request without a category is an approval from the main agent');
+  actions.command(snapshot([item('e', { category: 'info', persona: 'digital-vinav' })]));
+  assert.equal(signals.length, 2, 'info never alerts the phone');
+  actions.close();
+});
+
 test('remote replies wait for native ACK and cannot be resent in the same generation', async () => {
   const events = [];
   const device = { id: 'phone', name: 'Phone', expires: Date.now() + 30000 };

@@ -817,7 +817,8 @@ test('helper requires full-key local approval and native ACK (injected crypto fi
     await helper.command({ type: 'snapshot', total: 1, requests: [permission()] });
     await helper.command({ type: 'snapshot', total: 1, requests: [permission()] });
     assert.equal(attention.length, 1);
-    assert.deepEqual(Object.keys(attention[0]).sort(), ['eventID', 'issuedAt']);
+    assert.deepEqual(Object.keys(attention[0]).sort(), ['category', 'eventID', 'issuedAt']);
+    assert.equal(attention[0].category, 'approval');
     const id = randomUUID();
     await receiver(Buffer.from(JSON.stringify({ id, epoch: ready.epoch, payload: { path: 'reply', data: {
       sessionID: 'session-1', requestID: 'request-1', ticket: 'ticket-1', decision: 'deny', answers: {}

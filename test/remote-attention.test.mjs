@@ -92,7 +92,7 @@ test('revoked authenticated channel cannot read private projection and push stay
     return actions.request(request.path, request.data, device);
   });
   assert.deepEqual((await read()).data.attention, projection());
-  assert.deepEqual(generic, [[]], 'Generic attention callback receives no projection text');
+  assert.deepEqual(generic, [[{ category: 'approval' }]], 'Generic attention callback receives only the category word, no projection text');
   access.disable();
   await assert.rejects(read());
   assert.equal(reads, 1, 'Retired channel cannot reach private state projection');
