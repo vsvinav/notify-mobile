@@ -128,6 +128,25 @@ test('management rejects stale catalogs, invalid fields and unknown creation nev
   assert.equal((await fallback).data.status, 'created');
 });
 
+test('kill control needs the digital-vinav persona and empty text, and acknowledges stopped', async () => {
+  const { w, devices, events } = memoryWorkspace();
+  await assert.rejects(w.control(control({ action: 'kill', text: '' }), devices[0]), { status: 409 });
+  assert.throws(() => w.command(overview({ ...session(), persona: 'Bad!' })), /Invalid/);
+  w.command(overview({ ...session(), persona: 'digital-vinav', capabilities: { steering: false, subagentChat: false, subagentStop: false } }));
+  assert.equal(w.payload(devices[0].id).sessions[0].persona, 'digital-vinav');
+  for (const extra of [{ text: 'x' }, { text: '', agentID: 'child' }]) {
+    await assert.rejects(w.control(control({ action: 'kill', ...extra }), devices[0]), { status: 400 });
+  }
+  const input = control({ action: 'kill', text: '' });
+  const pending = w.control(input, devices[0]);
+  const sent = events.at(-1);
+  assert.equal(sent.action, 'kill');
+  assert.equal(sent.text, '');
+  w.command({ type: 'control_result', id: sent.id, ok: true, commandID: 'kill-receipt', status: 'stopped', detail: 'Digital Vinav stopped.' });
+  assert.equal((await pending).data.status, 'stopped');
+  assert.equal((await w.control(input, devices[0])).data.commandID, 'kill-receipt');
+});
+
 test('native uncertain cleanup retains its actual partial counts in a correlated response', async () => {
   const { w, devices, events } = memoryWorkspace();
   w.command(overview(managedSession()));

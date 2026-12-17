@@ -38,7 +38,7 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
   let visible = false, connected = false, disposed = false, request, retry, revision;
   let generation = 0, data, sessionID = null, agentID = '', tab = 'chat', lastRead = 0;
   let showIdle = false, showInactive = false, fit = true, dialog, resize, chartFrame;
-  let heading, metadata, target, composer, feed, tools, toolFeed, chat, chart, controlNote, sendButton, interruptButton, stopButton, jumpLatest;
+  let heading, metadata, target, composer, feed, tools, toolFeed, chat, chart, controlNote, sendButton, interruptButton, stopButton, killButton, jumpLatest;
   let messageSignature = '';
   let signature = '', targetSignature = '', chartSignature = '', listSignature = '';
   const drafts = new Map(), deliveries = new Map(), collapsed = new Set();
@@ -168,7 +168,8 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
     sendButton = button('Send', 'primary', () => prepare('queue'));
     interruptButton = button('Interrupt', '', () => prepare('interrupt'));
     stopButton = button('Stop main', 'deny', () => prepare('stop'));
-    actions.append(sendButton, interruptButton, stopButton);
+    killButton = button('Emergency stop Digital Vinav', 'deny', () => prepare('kill')); killButton.hidden = true;
+    actions.append(sendButton, interruptButton, stopButton, killButton);
     controlNote = el('p', '', 'message'); controlNote.setAttribute('role', 'status');
     form.append(inputLabel, actions, controlNote);
     form.addEventListener('submit', event => { event.preventDefault(); prepare('queue'); });
@@ -178,6 +179,7 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
   }
   function unsupported(action) {
     if (!live()) return 'Reconnect with a fresh session before sending.';
+    if (action === 'kill') return session().persona === 'digital-vinav' ? null : 'Emergency stop is only available for Digital Vinav.';
     if (agentID) {
       if (detail().team?.error) return detail().team.error;
       if (!agent() || !['running', 'idle'].includes(agent().status)) return 'This subagent is unavailable or has ended. Its chat is read-only.';
@@ -195,6 +197,8 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
     interruptButton.disabled = busy || !!unsupported('interrupt') || !composer.value.trim();
     stopButton.textContent = agentID ? 'Stop subagent' : 'Stop main';
     stopButton.disabled = busy || !!unsupported('stop');
+    killButton.hidden = !!agentID || session().persona !== 'digital-vinav';
+    killButton.disabled = busy || !!unsupported('kill');
     controlNote.classList.toggle('error', !!delivery?.error);
     controlNote.textContent = busy ? 'Waiting for agent acknowledgment…' :
       delivery?.error || delivery?.detail || unsupported('queue') || '';
@@ -291,22 +295,25 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
     if (other.length > 12) toolFeed.append(el('p', 'Showing the latest 12 activity entries.', 'support'));
   }
   function prepare(action) {
-    if (unsupported(action) || deliveries.get(key())?.busy || (action !== 'stop' && !composer.value.trim())) return;
+    const silent = action === 'stop' || action === 'kill';
+    if (unsupported(action) || deliveries.get(key())?.busy || (!silent && !composer.value.trim())) return;
     const payload = { id: crypto.randomUUID(), sessionID, ticket: session().ticket, action,
-      text: action === 'stop' ? '' : composer.value, ...(agentID ? { agentID } : {}) };
+      text: silent ? '' : composer.value, ...(agentID && action !== 'kill' ? { agentID } : {}) };
     const destination = key();
     if (action === 'queue') { void dispatch(payload, destination); return; }
     dialog = el('dialog', undefined, 'control-confirmation');
-    const title = el('h2', action === 'stop' ? `Stop ${name()}?` : 'Interrupt the main agent?');
+    const title = el('h2', action === 'kill' ? 'Stop Digital Vinav now?' : action === 'stop' ? `Stop ${name()}?` : 'Interrupt the main agent?');
     title.id = 'phone-control-title'; dialog.setAttribute('aria-labelledby', title.id);
-    dialog.append(title, el('p', action === 'stop'
+    dialog.append(title, el('p', action === 'kill'
+      ? 'It will not restart until you run "dv start" on the Mac.'
+      : action === 'stop'
       ? agentID ? 'This stops the selected subagent. Its descendants may also stop. Other agents are not selected.'
         : 'This stops the current main-agent turn. It does not delete the session.'
       : 'Stop the current main-agent turn and send your instruction instead.', 'support'));
     const controls = el('div', undefined, 'button-row');
     const close = () => { dialog?.close(); dialog?.remove(); dialog = undefined; };
     const cancel = button('Cancel', '', close);
-    controls.append(cancel, button(action === 'stop' ? 'Stop' : 'Interrupt', 'deny', () => {
+    controls.append(cancel, button(action === 'interrupt' ? 'Interrupt' : 'Stop', 'deny', () => {
       close(); void dispatch(payload, destination);
     }));
     dialog.addEventListener('cancel', close);
@@ -322,7 +329,7 @@ export function createWorkspace({ api, el, button, onUnauthorized, onNetworkErro
       const result = await api('control', payload);
       if (disposed) return;
       delivery.commandID = result.commandID; delivery.detail = result.detail || `Agent acknowledged: ${result.status}.`;
-      if (payload.action !== 'stop' && drafts.get(destination) === payload.text) {
+      if (!['stop', 'kill'].includes(payload.action) && drafts.get(destination) === payload.text) {
         drafts.delete(destination); if (key() === destination) composer.value = '';
       }
     } catch (error) {

@@ -62,6 +62,7 @@ export function validWorkspace(m) {
       (s.dangerousAutoYes === undefined || validPolicy(s.dangerousAutoYes)) &&
       (!s.capabilities.dangerousAutoYes || validPolicy(s.dangerousAutoYes)) &&
       ['subagentCreate', 'subagentRemove', 'subagentCleanup'].every(k => s.capabilities[k] === undefined || bool(s.capabilities[k])) &&
+      (s.persona === undefined || typeof s.persona === 'string' && /^[a-z-]{1,32}$/.test(s.persona)) &&
       (s.managementTicket === undefined || ticket(s.managementTicket)) &&
       (s.subagentTypes === undefined || catalog(s.subagentTypes, 100, 128)) &&
       (s.subagentModels === undefined || catalog(s.subagentModels, 200, 200)) &&
@@ -185,7 +186,7 @@ export class Workspace {
             m.dangerousAutoYes.revision > r.policyRevision && (r.enabled || m.dangerousAutoYes.offTicket !== r.offTicket)
           : sessionAction ? m.status === sessionStatuses[r.action] && m.commandID === r.nativeID
           : management ? m.status === managementStatuses[r.action]
-          : r.action === 'stop' ? m.status === 'stopped'
+          : r.action === 'stop' || r.action === 'kill' ? m.status === 'stopped'
           : (r.action === 'send' ? ['submitted', 'received'] : ['queued', 'received']).includes(m.status))))) {
         this.complete(r, 502, { ok: false, status: 'unknown', error: 'Invalid native control acknowledgment. Check the Mac.' }); return;
       }
@@ -260,8 +261,9 @@ export class Workspace {
     const management = Object.hasOwn(managementStatuses, input.action);
     const sessionAction = Object.hasOwn(sessionStatuses, input.action);
     if (!str(input.id, 36) || !/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(input.id) ||
-      !id(input.sessionID) || !ticket(input.ticket) || !(['send', 'queue', 'interrupt', 'stop', 'dangerous_auto_yes'].includes(input.action) || management || sessionAction) ||
-      !str(input.text, 16000) || (input.action === 'stop' || policy || management || sessionAction ? input.text !== '' : !input.text.trim()) ||
+      !id(input.sessionID) || !ticket(input.ticket) || !(['send', 'queue', 'interrupt', 'stop', 'kill', 'dangerous_auto_yes'].includes(input.action) || management || sessionAction) ||
+      !str(input.text, 16000) || (input.action === 'stop' || input.action === 'kill' || policy || management || sessionAction ? input.text !== '' : !input.text.trim()) ||
+      (input.action === 'kill' && input.agentID !== undefined) ||
       (sessionAction ? !ticket(input.sessionTicket) || input.id[14] !== '4' || input.agentID !== undefined ||
         (input.action === 'set_session_color' ? !rgb(input.rgb) : input.rgb !== undefined) ||
         (input.action === 'move_session' ? !id(input.targetID) || input.targetID === input.sessionID || !ticket(input.targetTicket) :
@@ -344,6 +346,8 @@ export class Workspace {
       if (!d || d.ticket !== s.ticket || d.team?.error || !a || !['running', 'idle'].includes(a.status) ||
         !s.capabilities[input.action === 'stop' ? 'subagentStop' : 'subagentChat'] || ['send', 'interrupt'].includes(input.action))
         this.fail(409, 'Exact subagent is ended, unavailable, or unsupported. No fallback was sent.');
+    } else if (input.action === 'kill') {
+      if (s.persona !== 'digital-vinav') this.fail(409, 'Emergency stop is only available for Digital Vinav.');
     } else if (!s.capabilities.steering || input.action === 'send' && s.capabilities.steeringImmediate !== true)
       this.fail(409, 'This session does not support the requested delivery mode. Reload its Notify extension or choose Queue.');
     if (off && this.offControls.get(s.id)?.offTicket === input.offTicket)
